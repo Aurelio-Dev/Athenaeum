@@ -319,14 +319,6 @@ fn read_pdf_file_from_path(
     }
 }
 
-pub(crate) fn validate_document_id(value: &str) -> Result<(), String> {
-    if value.len() > 255 || validate_file_id(value).is_err() {
-        return Err("Identificador do documento invalido.".to_string());
-    }
-
-    Ok(())
-}
-
 // ===========================================================================
 // import_document — importacao de PDF com transacao REAL.
 //
@@ -376,9 +368,6 @@ struct ImportDocumentRequest {
     authors: Vec<String>,
     tags: Vec<ImportTag>,
 }
-
-// Mesma string usada no TS em Database.load(...). E a chave do pool no estado.
-pub(crate) const DATABASE_KEY: &str = "sqlite:athenaeum.db";
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -807,6 +796,17 @@ async fn delete_document_permanently<R: tauri::Runtime>(
         .map_err(|error| format!("Nao foi possivel excluir o registro do documento: {error}"))?;
 
     Ok(DeleteDocumentPermanentlyResult { outcome })
+}
+
+// Mesma string usada no TS em Database.load(...). E a chave do pool no estado.
+pub(crate) const DATABASE_KEY: &str = "sqlite:athenaeum.db";
+
+pub(crate) fn validate_document_id(value: &str) -> Result<(), String> {
+    if value.len() > 255 || validate_file_id(value).is_err() {
+        return Err("Identificador do documento invalido.".to_string());
+    }
+
+    Ok(())
 }
 
 // O file_id vem do frontend e entra na montagem de um caminho de arquivo.
