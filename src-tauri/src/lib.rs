@@ -3,6 +3,7 @@ mod export;
 mod migrations;
 mod notebook_assets;
 mod notebook_attachments;
+mod system_open;
 mod wallpaper;
 mod windows;
 
@@ -13,7 +14,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::File;
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
 use tauri::{Emitter, Manager};
 use tauri_plugin_sql::{DbInstances, DbPool};
 
@@ -809,131 +809,6 @@ async fn delete_document_permanently<R: tauri::Runtime>(
     Ok(DeleteDocumentPermanentlyResult { outcome })
 }
 
-#[tauri::command]
-fn open_file_location(file_path: String) -> Result<(), String> {
-    let path = PathBuf::from(file_path);
-
-    if !path.exists() {
-        return Err("Arquivo nao encontrado.".to_string());
-    }
-
-    open_path_in_file_manager(&path)
-}
-
-#[tauri::command]
-fn open_external_url(url: String) -> Result<(), String> {
-    let normalized_url = url.trim();
-    let lower_url = normalized_url.to_ascii_lowercase();
-
-    if normalized_url.is_empty() || normalized_url.chars().any(char::is_control) {
-        return Err("URL invalida.".to_string());
-    }
-
-    if !lower_url.starts_with("https://")
-        && !lower_url.starts_with("http://")
-        && !lower_url.starts_with("mailto:")
-    {
-        return Err("Apenas links http, https e mailto podem ser abertos.".to_string());
-    }
-
-    open_url_with_system(normalized_url)
-}
-
-#[cfg(target_os = "windows")]
-fn open_url_with_system(url: &str) -> Result<(), String> {
-    Command::new("rundll32")
-        .arg("url.dll,FileProtocolHandler")
-        .arg(url)
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
-#[cfg(target_os = "macos")]
-fn open_url_with_system(url: &str) -> Result<(), String> {
-    Command::new("open")
-        .arg(url)
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn open_url_with_system(url: &str) -> Result<(), String> {
-    Command::new("xdg-open")
-        .arg(url)
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
-#[cfg(target_os = "windows")]
-pub(crate) fn open_file_with_system(path: &Path) -> Result<(), String> {
-    Command::new("rundll32")
-        .arg("url.dll,FileProtocolHandler")
-        .arg(path)
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
-#[cfg(target_os = "macos")]
-pub(crate) fn open_file_with_system(path: &Path) -> Result<(), String> {
-    Command::new("open")
-        .arg(path)
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-pub(crate) fn open_file_with_system(path: &Path) -> Result<(), String> {
-    Command::new("xdg-open")
-        .arg(path)
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
-#[cfg(target_os = "windows")]
-pub(crate) fn open_path_in_file_manager(path: &Path) -> Result<(), String> {
-    let target_path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    let mut command = Command::new("explorer");
-
-    if target_path.is_dir() {
-        command.arg(&target_path);
-    } else {
-        // Explorer espera `/select,` separado do caminho quando o path precisa de
-        // aspas; um unico argumento com tudo junto pode abrir uma pasta incorreta.
-        command.arg("/select,").arg(&target_path);
-    }
-
-    command
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
-#[cfg(target_os = "macos")]
-pub(crate) fn open_path_in_file_manager(path: &Path) -> Result<(), String> {
-    Command::new("open")
-        .arg("-R")
-        .arg(path)
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-pub(crate) fn open_path_in_file_manager(path: &Path) -> Result<(), String> {
-    let folder = path.parent().unwrap_or(path);
-    Command::new("xdg-open")
-        .arg(folder)
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
 // O file_id vem do frontend e entra na montagem de um caminho de arquivo.
 // Sem esta validacao, um file_id malicioso ou corrompido contendo "../"
 // poderia escrever FORA do diretorio do app (path traversal). O fileId real
@@ -1088,8 +963,8 @@ pub fn run() {
             notebook_assets::load_notebook_assets,
             notebook_attachments::load_notebook_file_attachments,
             open_document_externally,
-            open_external_url,
-            open_file_location,
+            system_open::open_external_url,
+            system_open::open_file_location,
             notebook_attachments::open_notebook_file_attachment,
             windows::open_notebook_window,
             windows::open_reader_panel_window,

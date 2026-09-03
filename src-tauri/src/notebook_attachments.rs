@@ -1,6 +1,7 @@
+use crate::system_open::{open_file_with_system, open_path_in_file_manager};
 use crate::{
-    open_file_with_system, open_path_in_file_manager, resolve_app_data_relative_path,
-    sanitize_attachment_file_name, validate_file_id, validate_numeric_path_id, DATABASE_KEY,
+    resolve_app_data_relative_path, sanitize_attachment_file_name, validate_file_id,
+    validate_numeric_path_id, DATABASE_KEY,
 };
 use base64::Engine;
 use serde::Serialize;
